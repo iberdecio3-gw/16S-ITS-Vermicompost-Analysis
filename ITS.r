@@ -38,7 +38,8 @@ load("data_ITS.RData")
 #########################################################
 
 
-### fungi<-readRDS(file.choose()) ### phyloseq_ITS.rds 
+fungi <-readRDS(file.choose(data_ITS(1).RData))
+### phyloseq_ITS.rds 
 ### students may check phyloseq_ITS250.rds (using only forward reads) and compare with phyloseq_ITS.rds
 ### This is phyloseq_ITS.rds 
 
@@ -46,6 +47,11 @@ sample_data(fungi)$time<-sample_data(fungi)$Age_of_sample
 sample_data(fungi)$time<-gsub("3_months","3",sample_data(fungi)$time)
 sample_data(fungi)$time<-gsub("13_months","13",sample_data(fungi)$time)
 sample_data(fungi)$time<-gsub("initial_sludge","0",sample_data(fungi)$time)
+
+# Remove the 3-month vermicompost (V3) group from all downstream analyses
+fungi <- subset_samples(fungi, !(sample_type == "Vermicompost" & time == "3"))
+fungi <- prune_samples(sample_sums(fungi) > 0, fungi)
+fungi <- prune_taxa(taxa_sums(fungi) > 0, fungi)
 
 #fungiRAREF<-rarefy_even_depth(fungi) 
 
@@ -99,6 +105,55 @@ relabund_fungi$phyla+ggtitle("Most abundant fungal phyla")
 relabund_fungi$genera+ggtitle("Most abundant fungal genera")
 ##### top 20 most abundant fungal genera
 
+
+#high res
+
+f3 <- relabund_fungi$phyla +
+  ggtitle("Top 20 Most Abundant Fungal Phyla") +
+  scale_x_discrete(labels = function(x) gsub("_", " ", x)) +
+  theme_bw() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.text = element_text(size = 10),
+    legend.title = element_text(size = 11)
+  )
+
+
+f4 <- relabund_fungi$genera +
+  ggtitle("Top 20 Most Abundant Fungal Genera") +
+  scale_x_discrete(labels = function(x) gsub("_", " ", x)) +
+  theme_bw() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.text = element_text(size = 10),
+    legend.title = element_text(size = 11)
+  )
+
+combined_plot_fungi <- plot_grid(
+  f3 +
+    ggtitle("A. Top 20 Most Abundant Fungal Phyla"),
+  
+  f4 +
+    ggtitle("B. Top 20 Most Abundant Fungal Genera"),
+  
+  ncol = 2,
+  align = "h"
+)
+
+ggsave(
+  "Figure4_Fungal_Phyla_Genera.tiff",
+  plot = combined_plot_fungi,
+  width = 14,
+  height = 8,
+  units = "in",
+  dpi = 600,
+  compression = "lzw"
+)
+
 # option 1
 table1<-psmelt(transform_sample_counts(tax_glom(fungi,"Phylum"), function(x) x*100 / sum(x)))
 
@@ -114,7 +169,7 @@ table1X <- createWorkbook()
 addWorksheet(table1X, "Table1")
 writeData(table1X, sheet = "Table1", as_tibble(table1))
 
-saveWorkbook(table1X, "Table1.xlsx", overwrite = TRUE)
+saveWorkbook(table1X, "Table1_ITS_8_12.xlsx", overwrite = TRUE)
 
 # option 2 - phyla
 table1<-psmelt(transform_sample_counts(tax_glom(fungi,"Phylum"), function(x) x*100 / sum(x)))
@@ -143,7 +198,7 @@ require(openxlsx)
 table1X <- createWorkbook()
 addWorksheet(table1X, "Table1")
 writeData(table1X, sheet = "Table1", as_tibble(table1))
-saveWorkbook(table1X, "Table1.xlsx", overwrite = TRUE)
+saveWorkbook(table1X, "Table1_2_ITS_8_12.xlsx", overwrite = TRUE)
 
 # option 2 - genus
 table1<-psmelt(transform_sample_counts(tax_glom(fungi,"Genus"), function(x) x*100 / sum(x)))
@@ -172,7 +227,7 @@ require(openxlsx)
 table1X <- createWorkbook()
 addWorksheet(table1X, "Table1")
 writeData(table1X, sheet = "Table1", as_tibble(table1))
-saveWorkbook(table1X, "Table1.xlsx", overwrite = TRUE)
+saveWorkbook(table1X, "Table1_3_ITS_8_12.xlsx", overwrite = TRUE)
 
 
 #########################################################
@@ -193,7 +248,7 @@ sample_data(fungiRAREF)$time<-sample_data(fungiRAREF)$Age_of_sample
 sample_data(fungiRAREF)$time<-gsub("3_months","3",sample_data(fungiRAREF)$time)
 sample_data(fungiRAREF)$time<-gsub("13_months","13",sample_data(fungiRAREF)$time)
 sample_data(fungiRAREF)$time<-gsub("initial_sludge","0",sample_data(fungiRAREF)$time)
-sample_data(fungiRAREF)$time<-factor(sample_data(fungiRAREF)$time,levels=c(0,3,13))
+sample_data(fungiRAREF)$time<-factor(sample_data(fungiRAREF)$time,levels=c(0,13))
 
 tmp<-data.frame(sample_data(fungiRAREF))
 tmp <- tmp %>%
@@ -204,14 +259,11 @@ rm(tmp)
 my_comparisons <- list(
   c("13_sludge", "0_sludge"),
   c("13_vermicompost", "0_sludge"),
-  c("3_vermicompost", "0_sludge"),
-  c("13_sludge", "13_vermicompost"),
-  c("3_vermicompost", "13_vermicompost")
+  c("13_sludge", "13_vermicompost")
 )
 
 groups_of_interest <- c(
   "0_sludge",
-  "3_vermicompost",
   "13_vermicompost",
   "13_sludge"
 )
@@ -304,10 +356,7 @@ fungi_filt<-fungi_filt$physeq
 ########## la figura del deseq2 como la del paper shotgun patogenos
 
 filt_filos<-tax_glom(fungi_filt,"Phylum")
-filt_generos<-tax_glom(fungi_filt,"Genus")
-
-
-
+filt_generos<-tax_glom(fungi_filt,"Genus") 
 
 #### filtered_dataset
 library(DESeq2)
@@ -336,7 +385,7 @@ writeData(Supplementary_Tables, sheet = "Supplementary_Table1", as_tibble(deseq_
 writeData(Supplementary_Tables, sheet = "Supplementary_Table2", as_tibble(deseq_filt_genera$results))
 writeData(Supplementary_Tables, sheet = "Supplementary_Table3", as_tibble(deseq_filt_ASVs$results))
 
-saveWorkbook(Supplementary_Tables, "Supplementary_Tables.xlsx", overwrite = TRUE)
+saveWorkbook(Supplementary_Tables, "Supplementary_Tables_ITS_8_12.xlsx", overwrite = TRUE)
 
 # plots - ignore next lines until alpha & beta-dive of fungal communities
 
@@ -366,7 +415,26 @@ ifelse(gut.deseq2.plot$Genus != "unclassified",gut.deseq2.plot$Genus,ifelse(gut.
 ifelse(gut.deseq2.plot$Order != "unclassified", gut.deseq2.plot$Order,ifelse(gut.deseq2.plot$Class != "unclassified",gut.deseq2.plot$Class,gut.deseq2.plot$Phylum)))))
 gut.deseq2.plot$species_label<-paste(gut.deseq2.plot$Phylum,gut.deseq2.plot$tax,gut.deseq2.plot$ASV, sep=" ")
 
+phyla_check <- deseq_filt_phyla$fullresults
 
+phyla_check$comparison <- rep(
+  c(
+    "V13 vs S13",
+    "V13 vs S0",
+    "S13 vs S0"
+  ),
+  each = nrow(phyla_check) / 3
+)
+
+# Make sure this is ITS
+unique(phyla_check$Kingdom)
+
+phyla_check %>%
+  dplyr::filter(
+    !is.na(padj),
+    padj < 0.05
+  ) %>%
+  dplyr::count(comparison)
 
 gutdeseqplot <- ggplot(gut.deseq2.plot, aes(y = species_label, x = log2FoldChange, color = term, size = baseMean)) +
   geom_point() +
@@ -432,21 +500,16 @@ gutdeseqplot+gutdeseqplot1+plot_annotation(tag_levels = 'A')
 
 ########################## alpha diversity
 
-ps_alpha <- fungi
+alphadiv <- estimate_alfadiv_parallel(fungi, b = 100, medidas = c("Observed", "InvSimpson", "Shannon"), ncores = 5)
 
-# Alpha diversity (counts-based)
-alphadiv <- phyloseq::estimate_richness(
-  ps_alpha,
-  measures = c("Observed", "InvSimpson", "Shannon")
-)
+alphadiv$sample_type<-gsub("sewage_sludge","sludge",alphadiv$sample_type)
+alphadiv$sample_type<-gsub("Vermicompost","vermicompost",alphadiv$sample_type)
+alphadiv$sample_type<-factor(alphadiv$sample_type,levels=c("sludge","vermicompost"))
+alphadiv$time<-factor(alphadiv$time,levels=c(0,13))
 
-# Safe metadata merge (prevents your previous sample_type errors)
-meta <- data.frame(sample_data(ps_alpha))
-alphadiv$SampleID <- rownames(alphadiv)
-meta$SampleID <- rownames(meta)
-
-alphadiv <- merge(alphadiv, meta, by = "SampleID", all.x = TRUE)
-rownames(alphadiv) <- alphadiv$SampleID
+alphadiv$comb <- factor(
+  with(alphadiv, paste(sample_type,time, sep = "_")),
+  levels = c("sludge_0","sludge_13","vermicompost_13"))
 
 # bar plots
 
@@ -470,34 +533,9 @@ theme(legend.position = "none",axis.title.x=element_blank())
 
 alphadiv$plot1 <- factor(
   alphadiv$comb,
-  levels = c("sludge_0", "sludge_13", "vermicompost_3", "vermicompost_13"),
-  labels = c("S0", "S13", "V3", "V13")
+  levels = c("sludge_0", "sludge_13", "vermicompost_13"),
+  labels = c("S0", "S13", "V13")
 )
-
-# 1) clean + factor variables
-alphadiv$sample_type <- gsub("sewage_sludge","sludge", alphadiv$sample_type)
-alphadiv$sample_type <- gsub("Vermicompost","vermicompost", alphadiv$sample_type)
-alphadiv$sample_type <- factor(alphadiv$sample_type, levels = c("sludge","vermicompost"))
-
-alphadiv$time <- gsub("3_months","3", alphadiv$time)
-alphadiv$time <- gsub("13_months","13", alphadiv$time)
-alphadiv$time <- gsub("initial_sludge","0", alphadiv$time)
-alphadiv$time <- factor(alphadiv$time, levels = c(0,3,13))
-
-# 2) create comb (this was missing when plot1 failed)
-alphadiv$comb <- interaction(alphadiv$sample_type, alphadiv$time, sep = "_", drop = TRUE)
-
-# 3) create plot1 labels
-alphadiv$plot1 <- factor(
-  as.character(alphadiv$comb),
-  levels = c("sludge_0", "sludge_13", "vermicompost_3", "vermicompost_13"),
-  labels = c("S0", "S13", "V3", "V13")
-)
-
-# 4) check for any combos you didn't include in levels (these become NA)
-table(alphadiv$comb, useNA = "ifany")
-table(alphadiv$plot1, useNA = "ifany")
-
 
 myTheme <- list(
   geom_boxplot(aes(fill = plot1),
@@ -508,7 +546,6 @@ myTheme <- list(
               size = 1,
               shape = 1,
               width = 0.2),
-  panel_border(colour = "black", size = 0.75),
   theme(
     axis.text.x = element_text(angle = 0, vjust = 0.5, hjust = 0.5),
     legend.position = "none"
@@ -560,8 +597,126 @@ print(table1)
 table1X <- createWorkbook()
 addWorksheet(table1X, "Table1")
 writeData(table1X, sheet = "Table1", as_tibble(table1))
-saveWorkbook(table1X, "Table1_AlphaDiversity.xlsx", overwrite = TRUE)
+saveWorkbook(table1X, "Table1_AlphaDiversity_4_8.xlsx", overwrite = TRUE)
 
+
+
+
+####################
+
+
+library(ggplot2)
+library(cowplot)
+
+# group labels
+alphadiv$plot1 <- factor(
+  alphadiv$comb,
+  levels = c("sludge_0", "sludge_13", "vermicompost_13"),
+  labels = c("S0", "S13", "V13")
+)
+
+alpha_letters <- data.frame(
+  plot1 = factor(c("S0", "S13", "V13"),
+                 levels = c("S0", "S13", "V13")),
+  Observed_letter = c(NA, NA, NA),
+  Shannon_letter  = c(NA, NA, NA)
+)
+
+alphadiv_lj <- left_join(alphadiv, alpha_letters, by = "plot1")
+
+pcoa_theme <- theme_bw() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 10)
+)
+
+#high res
+
+observed <- ggplot(alphadiv_lj, aes(x = plot1, y = Observed)) +
+  labs(title = "A. Richness",
+       x = "",
+       y = "Observed ASVs") +
+  myTheme +
+  scale_x_discrete(labels = function(x) gsub("_", " ", x))
+
+shan <- ggplot(alphadiv_lj, aes(x = plot1, y = Shannon)) +
+  labs(title = "B. Diversity",
+       x = "",
+       y = "Shannon Index") +
+  myTheme +
+  scale_x_discrete(labels = function(x) gsub("_", " ", x))
+
+bray_pcoa_fungi <- ggplot(
+  bray_fungD,
+  aes(x = Axis.1, y = Axis.2,
+      color = time,
+      shape = sample_type)
+) +
+  geom_point(size = 4) +
+  xlab(paste0("PCoA 1 (",
+              round(100 * bray_fung$values$Relative_eig[1], 2),
+              "%)")) +
+  ylab(paste0("PCoA 2 (",
+              round(100 * bray_fung$values$Relative_eig[2], 2),
+              "%)")) +
+  scale_shape_manual(values = c(16, 17)) +
+  ggtitle("C. Bray-Curtis") +
+  theme_bw() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 10),
+  )
+
+jaccard_pcoa_fungi <- ggplot(
+  jacc_fungD,
+  aes(x = Axis.1, y = Axis.2,
+      color = time,
+      shape = sample_type)
+) +
+  geom_point(size = 4) +
+  xlab(paste0("PCoA 1 (",
+              round(100 * jacc_fung$values$Relative_eig[1], 2),
+              "%)")) +
+  ylab(paste0("PCoA 2 (",
+              round(100 * jacc_fung$values$Relative_eig[2], 2),
+              "%)")) +
+  scale_shape_manual(values = c(16, 17)) +
+  ggtitle("D. Jaccard") +
+  theme_bw() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 10),
+  )
+
+fungi_panel <- plot_grid(
+  observed,
+  shan,
+  bray_pcoa_fungi,
+  jaccard_pcoa_fungi,
+  ncol = 2,
+  align = "hv"
+)
+
+ggsave(
+  "Figure5_Fungal_Alpha_Beta_Diversity.tiff",
+  plot = fungi_panel,
+  width = 10,
+  height = 8,
+  units = "in",
+  dpi = 600,
+  compression = "lzw"
+)
+
+fungi_panel
 
 ####################### STATISTICS
 ## due to unbalanced design use univariate test
@@ -598,9 +753,7 @@ alphadiv <- alphadiv %>%
 my_comparisons <- list(
   c("13_sludge", "0_sludge"),
   c("13_vermicompost", "0_sludge"),
-  c("3_vermicompost", "0_sludge"),
-  c("13_sludge", "13_vermicompost"),
-  c("3_vermicompost", "13_vermicompost")
+  c("13_sludge", "13_vermicompost")
 )
 
 posthoc_results_fungi <- indices_fungi %>%
@@ -616,20 +769,13 @@ posthoc_results_fungi <- indices_fungi %>%
 knitr::kable(posthoc_results_fungi, caption = "Within-Grape Post-hoc Comparisons (Wilcoxon test)")
 
 # combine box plots and stats
-
-library(ggpubr)
-
-# 1. Define the comparisons between your 4 groups
 my_comparisons <- list( 
   c("sludge_0", "sludge_13"), 
-  c("sludge_0", "vermicompost_3"), 
   c("sludge_0", "vermicompost_13"), 
-  c("sludge_13", "vermicompost_3"), 
-  c("sludge_13", "vermicompost_13"),
-  c("vermicompost_3", "vermicompost_13")
+  c("sludge_13", "vermicompost_13")
 )
 
-# 2. Observed Richness
+#Observed Richness
 compare_means(formula = Observed ~ comb, data = alphadiv, method = "wilcox.test", exact = FALSE)
 obs_plot <- ggplot(alphadiv, aes(factor(comb), Observed)) +
   geom_boxplot(aes(fill = factor(comb)), outlier.colour = "black", outlier.size = 0.5) + 
@@ -639,7 +785,7 @@ obs_plot <- ggplot(alphadiv, aes(factor(comb), Observed)) +
   stat_compare_means(comparisons = my_comparisons, label = "p.signif", exact = FALSE) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
 
-# 3. Shannon Diversity
+# Shannon Diversity
 compare_means(formula = Shannon ~ comb, data = alphadiv, method = "wilcox.test", exact = FALSE)
 shan_plot <- ggplot(alphadiv, aes(factor(comb), Shannon)) +
   geom_boxplot(aes(fill = factor(comb)), outlier.colour = "black", outlier.size = 0.5) + 
@@ -649,7 +795,7 @@ shan_plot <- ggplot(alphadiv, aes(factor(comb), Shannon)) +
   stat_compare_means(comparisons = my_comparisons, label = "p.signif", exact = FALSE) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
 
-# 4. Inverse Simpson
+#Inverse Simpson
 compare_means(formula = InvSimpson ~ comb, data = alphadiv, method = "wilcox.test", exact = FALSE)
 inv_plot <- ggplot(alphadiv, aes(factor(comb), InvSimpson)) +
   geom_boxplot(aes(fill = factor(comb)), outlier.colour = "black", outlier.size = 0.5) + 
@@ -659,9 +805,6 @@ inv_plot <- ggplot(alphadiv, aes(factor(comb), InvSimpson)) +
   stat_compare_means(comparisons = my_comparisons, label = "p.signif", exact = FALSE) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
 
-
-# 6. Combine all plots
-# Note: Use 'ncol' and 'nrow' (cowplot uses these instead of 'cols'/'nrows')
 plot_grid(obs_plot, shan_plot, inv_plot, ncol = 3, nrow = 1, align = "hv")
 
 
@@ -669,7 +812,7 @@ plot_grid(obs_plot, shan_plot, inv_plot, ncol = 3, nrow = 1, align = "hv")
 ### transformations VST
 
 filt_VST<-vst_trans(fungi_filt)
-filt_VST<-vst_trans(fungi) ### you can compare filtered dataset with full dataset
+filt_VST<-vst_trans(fungi) ### can compare filtered dataset with full dataset
 
 meta<-data.frame(sample_data(filt_VST))
 meta$sample<-row.names(meta)
@@ -680,13 +823,13 @@ bray_fung<-ordinate(filt_VST,method="PCoA", "bray")
 bray_fungD<-data.frame(bray_fung$vectors)%>%mutate(sample=row.names(bray_fung$vectors))
 bray_fungD<-left_join(bray_fungD,meta)
 bray_fungD$sample_type<-factor(bray_fungD$sample_type,levels=c("sludge","vermicompost"))
-bray_fungD$time<-factor(bray_fungD$time,levels=c(0,3,13))
+bray_fungD$time<-factor(bray_fungD$time,levels=c(0,13))
 
 jacc_fung<-ordinate(filt_VST,method="PCoA", "jaccard", binary=TRUE)
 jacc_fungD<-data.frame(jacc_fung$vectors)%>%mutate(sample=row.names(jacc_fung$vectors))
 jacc_fungD<-left_join(jacc_fungD,meta)
 jacc_fungD$sample_type<-factor(jacc_fungD$sample_type,levels=c("sludge","vermicompost"))
-jacc_fungD$time<-factor(jacc_fungD$time,levels=c(0,3,13))
+jacc_fungD$time<-factor(jacc_fungD$time,levels=c(0,13))
 
 
 wrap_plots(
@@ -703,7 +846,7 @@ scale_shape_manual(values=c(21,22))+ ggtitle("PCoA Jaccard fungi")+
 theme(panel.grid.major=element_blank(),panel.grid.minor=element_blank()),ncol=2)+
 plot_annotation(tag_levels = 'A', tag_suffix = ')')
 
-# adonis tests
+#adonis tests
 
 knitr::kable(bind_rows(data.frame(vegan::adonis2(phyloseq::distance(filt_VST,method="bray")~sample_data(filt_VST)$comb)%>%
 mutate(distance="Bray-Curtis")),
@@ -839,11 +982,88 @@ patho_deseq<-funcionDeseq2(pathogens_species)
 
 require(openxlsx)
 
-Supplementary_Table_Fungi <- createWorkbook()
+Supplementary_Table_HPB <- createWorkbook()
 
-addWorksheet(Supplementary_Table_Fungi, "Supplementary_Table_Fungi")
-writeData(Supplementary_Table_Fungi, sheet = "Supplementary_Table_Fungi", as_tibble(patho_deseq$fullresults))
-saveWorkbook(Supplementary_Table_Fungi, "Supplementary_Table_Fungi.xlsx", overwrite = TRUE)
+addWorksheet(Supplementary_Table_HPB, "Supplementary_Table_HPBs")
+writeData(Supplementary_Table_HPB, sheet = "Supplementary_Table_HPBs", as_tibble(patho_deseq$fullresults))
+saveWorkbook(Supplementary_Table_HPB, "Supplementary_Table_HPBs__ITS_8_12.xlsx", overwrite = TRUE)
+
+###### Visualization and figures 
+
+
+taxaF_species <- data.frame(tax_table(pathogens_species)) %>%
+  mutate(
+    pathos = paste(Genus, Species, sep = " "),
+    pathos = ifelse(pathos == "unclassified unclassified", "unclassified", pathos)
+  )
+tax_table(pathogens_species) <- as.matrix(taxaF_species)
+pathogens_glom <- tax_glom(pathogens_species, "pathos")
+pathogens_glom_melted <- psmelt(pathogens_glom)
+pathogens_glom_melted_toplot <- pathogens_glom_melted %>%
+  group_by(pathos, sample_type, time) %>%
+  summarise(Abundance = mean(Abundance), .groups = "drop")
+
+# Clean labels
+pathogens_glom_melted_toplot$sample_type <- gsub("sewage_sludge", "sludge", pathogens_glom_melted_toplot$sample_type)
+pathogens_glom_melted_toplot$sample_type <- gsub("Vermicompost", "vermicompost", pathogens_glom_melted_toplot$sample_type)
+pathogens_glom_melted_toplot$sample_type <- factor(pathogens_glom_melted_toplot$sample_type, levels = c("sludge", "vermicompost"))
+pathogens_glom_melted_toplot$time <- factor(pathogens_glom_melted_toplot$time, levels = c(0, 13))
+pathogens_glom_melted_toplot <- pathogens_glom_melted_toplot %>%
+  mutate(Abundance2 = ifelse(Abundance == 0, NA, Abundance))
+#high res
+
+fungal_pathogen_heatmap <- ggplot(
+  pathogens_glom_melted_toplot,
+  aes(
+    x = gsub("_", " ", sample_type),
+    y = pathos,
+    fill = log1p(Abundance2)
+  )
+) +
+  geom_tile(color = "white", linewidth = 0.2) +
+  scale_fill_viridis_c(
+    option = "C",
+    name = "log(Abundance + 1)",
+    na.value = "grey90"
+  ) +
+  facet_nested(
+    ~ sample_type + time,
+    space = "free_x",
+    scales = "free_x",
+    labeller = labeller(
+      sample_type = function(x) gsub("_", " ", x)
+    )
+  ) +
+  labs(
+    title = "Human Fungal Pathogens",
+    x = NULL,
+    y = "Human Fungal Pathogens"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title.x = element_blank(),
+    axis.title.y = element_text(size = 12),
+    axis.text.y = element_text(size = 10),
+    axis.text.x = element_text(size = 10, angle = 45, hjust = 1),
+    strip.background = element_rect(fill = "gray90", color = "black"),
+    strip.text = element_text(size = 10),
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 10),
+    panel.grid = element_blank()
+  )
+
+fungal_pathogen_heatmap
+
+ggsave(
+  "Figure6_Human_Fungal_Pathogens_Heatmap.tiff",
+  plot = fungal_pathogen_heatmap,
+  width = 10,
+  height = 8,
+  units = "in",
+  dpi = 600,
+  compression = "lzw"
+)
 
 # ignore plots below
 
@@ -883,8 +1103,6 @@ gutdeseqplot2 <- ggplot(gut.deseq2.plot2, aes(y = species_label, x = log2FoldCha
 print(gutdeseqplot2)
 
 
-
-
 ### to compare with other articles
 levelsAna<-c("Animal Pathogen-Plant Pathogen-Undefined Saprotroph","Plant Saprotroph-Wood Saprotroph",
 "Dung Saprotroph-Plant Saprotroph-Wood Saprotroph","Animal Pathogen-Undefined Saprotroph",
@@ -910,11 +1128,6 @@ row.names(taxa)<-taxa$ASV
 taxa$ASV<-NULL
 tax_table(fung_all)<-as.matrix(taxa)
 
-######
-
-
-
-
 sample_data(fung_all)$sample_type<-gsub("sewage_sludge","sludge",sample_data(fung_all)$sample_type)
 sample_data(fung_all)$sample_type<-gsub("Vermicompost","vermicompost",sample_data(fung_all)$sample_type)
 sample_data(fung_all)$sample_type<-factor(sample_data(fung_all)$sample_type,levels=c("sludge","vermicompost"))
@@ -922,7 +1135,7 @@ sample_data(fung_all)$time<-sample_data(fung_all)$Age_of_sample
 sample_data(fung_all)$time<-gsub("3_months","3",sample_data(fung_all)$time)
 sample_data(fung_all)$time<-gsub("13_months","13",sample_data(fung_all)$time)
 sample_data(fung_all)$time<-gsub("initial_sludge","0",sample_data(fung_all)$time)
-sample_data(fung_all)$time<-factor(sample_data(fung_all)$time,levels=c(0,3,13))
+sample_data(fung_all)$time<-factor(sample_data(fung_all)$time,levels=c(0,13))
 
 fung_all_trophic<-psmelt(tax_glom(fung_all,"trophicMode"))%>%group_by(sample_type,time,trophicMode)%>%summarize(total=mean(Abundance))
 fung_all_trophic$trat<-paste(fung_all_trophic$sample_type,fung_all_trophic$time,sep=" ")
@@ -941,21 +1154,21 @@ row.names(for_heatmapTRO)<-for_heatmapTRO$trophicMode
 rownames(for_heatmapTRO) <- str_replace_all(rownames(for_heatmapTRO), "-", "\n")
 ####################################################################################
 ##################### voy por aqui
-orden_bien <- c("sludge.0","vermicompost.3","sludge.13","vermicompost.13")
+orden_bien <- c("sludge.0","sludge.13","vermicompost.13")
 
 para_matrizTRO <- for_heatmapTRO[ , orden_bien]
 
 library(ComplexHeatmap)
 ha = HeatmapAnnotation(
-    sample_type = c("sewage sludge", "vermicompost", "sewage sludge", "vermicompost"), 
-    time = c("0", "3", "13", "13"),
+    sample_type = c("sewage sludge", "sewage sludge", "vermicompost"), 
+    time = c("0", "13", "13"),
     col = list(
         sample_type = c("sewage sludge" = "#F8766D", "vermicompost" = "#FF61CC"),
-        time = c("0" = "grey", "3" = "orange", "13" = "blue")))
+        time = c("0" = "grey", "13" = "blue")))
 	
 Heatmap(para_matrizTRO,
 na_col = "black", rect_gp = gpar(col = "white", lwd = 1),
-column_split = c("sewage sludge","vermicompost","sewage sludge","vermicompost"),
+column_split = c("sewage sludge","sewage sludge","vermicompost"),
 cluster_rows=FALSE,cluster_columns=FALSE,top_annotation=ha,
 row_names_side = "left",
 row_names_gp = gpar(fontsize = 13, fontface = "italic"),
@@ -971,7 +1184,7 @@ para_matriz <- for_heatmap[ , orden_bien]
 
 Heatmap(para_matriz,
 na_col = "black", rect_gp = gpar(col = "white", lwd = 1),
-column_split = c("sewage sludge","vermicompost","sewage sludge","vermicompost"),
+column_split = c("sewage sludge","sewage sludge","vermicompost"),
 cluster_rows=FALSE,cluster_columns=FALSE,top_annotation=ha,
 row_names_side = "left",
 row_names_gp = gpar(fontsize = 13, fontface = "italic"),
@@ -984,7 +1197,7 @@ show_column_names = FALSE)
 
 fung_all_trophicsSTAT<-psmelt(fung_all)
 
-print(arrange(fung_all_trophicsSTAT%>%group_by(guild)%>%summarize(total=sum(Abundance)),desc(total)),n=46)
+print(arrange(fung_all_trophicsSTAT%>%group_by(guild)%>%summarize(total=sum(Abundance)),desc(total)),n=70)
 
 
 ##########################
@@ -1012,74 +1225,34 @@ knitr::kable(fung_all_trophicsSTAT %>%
   adjust_pvalue(method = "BH"))
 
 
-# Define your specific pairs of interest
-# Ensure these match your actual group levels exactly
-my_comparisons_fungi <- list(
-  c("sludge_13", "sludge_0"),
-  c("vermicompost_13", "sludge_0"),
-  c("vermicompost_3", "sludge_0"),
-  c("sludge_13", "vermicompost_13"),
-  c("vermicompost_3", "vermicompost_13")
-)
-
-knitr::kable(fung_all_trophicsSTAT %>%
-  group_by(trophicMode) %>%
-  do({
-    # Use tryCatch to skip trophicMode that cause errors (like those with all zeros)
-    # Return an empty data frame instead of NULL
-    tryCatch(
-      {
-        res <- wilcox_test(., Abundance ~ comb, comparisons = my_comparisons_fungi)
-        res
-      },
-      error = function(e) return(data.frame()) 
-    )
-  }) %>%
-  # Ungroup before p-value adjustment to avoid issues with empty groups
-  ungroup() %>%
-  adjust_pvalue(method = "BH") %>%
-  add_significance())
-
 ####################
 ###### guilds ######
 ####################
 
 
 knitr::kable(fung_all_trophicsSTAT %>%
-  group_by(guild) %>% levene_test(Abundance ~ comb))
+  group_by(guild) %>% levene_test(Abundance ~ group))
 
 
 knitr::kable(fung_all_trophicsSTAT %>%
   group_by(guild) %>%
   group_map(~ {
-    model <- lm(Abundance ~ comb, data = .x)
+    model <- lm(Abundance ~ group, data = .x)
     rempsyc::nice_assumptions(model) %>%
       mutate(guild = .y$guild) # Keep track of which guild is which
   }) %>%
   bind_rows() %>%
-  relocate(guild)   ) 
+  relocate(guild)) 
 
 knitr::kable(fung_all_trophicsSTAT %>%
   group_by(guild) %>%
-  kruskal_test(Abundance ~ comb) %>%
+  kruskal_test(Abundance ~ group) %>%
   adjust_pvalue(method = "BH"))
-
-
-# Define your specific pairs of interest
-# Ensure these match your actual group levels exactly
-my_comparisons_fungi <- list(
-  c("sludge_13", "sludge_0"),
-  c("vermicompost_13", "sludge_0"),
-  c("vermicompost_3", "sludge_0"),
-  c("sludge_13", "vermicompost_13"),
-  c("vermicompost_3", "vermicompost_13")
-)
 
 knitr::kable(fung_all_trophicsSTAT %>%
   group_by(guild) %>%
   do({
-    # Use tryCatch to skip guild that cause errors (like those with all zeros)
-    # Return an empty data frame instead of NULL
+
     tryCatch(
       {
         res <- wilcox_test(., Abundance ~ comb, comparisons = my_comparisons_fungi)
@@ -1088,11 +1261,23 @@ knitr::kable(fung_all_trophicsSTAT %>%
       error = function(e) return(data.frame()) 
     )
   }) %>%
-  # Ungroup before p-value adjustment to avoid issues with empty groups
   ungroup() %>%
   adjust_pvalue(method = "BH") %>%
   add_significance())
 
+result <- fung_all_trophicsSTAT %>%
+  group_by(guild) %>%
+  group_modify(~ {
+    tryCatch(
+      wilcox_test(.x, Abundance ~ comb, comparisons = my_comparisons_fungi),
+      error = function(e) data.frame()
+    )
+  }) %>%
+  ungroup() %>%
+  adjust_pvalue(method = "BH") %>%
+  add_significance()
+
+write.csv(result, "fungal_wilcox_results_FBp.csv", row.names = FALSE)
 
 ########################## instead heatmap use barplots
 ### for trophicModes
@@ -1108,6 +1293,30 @@ ggplot(fung_all_trophicsSTAT, aes(x = interaction(sample_type, time), y = Abunda
   theme_bw() + # Adding a clean theme for better visibility with facets
   theme(legend.position = "none", axis.title.x = element_blank())
   
+
+fung_all_trophicsSTAT %>%
+  distinct(trophicMode) %>%
+  arrange(trophicMode)
+
+fung_all_trophicsSTAT %>%
+  filter(grepl("Pathotroph-Saprotroph-Symbiotroph", trophicMode)) %>%
+  distinct(trophicMode) %>%
+  mutate(
+    nchar_val = nchar(trophicMode)
+  )
+
+fung_all_trophicsSTAT <- fung_all_trophicsSTAT %>%
+  mutate(
+    trophicMode = str_trim(trophicMode),
+    trophicMode = str_squish(trophicMode),
+    trophicMode = str_replace_all(trophicMode, "–|—", "-"),
+    trophicMode = str_replace_all(trophicMode, "[[:cntrl:]]", ""),
+    trophicMode = if_else(
+      str_detect(trophicMode, "^Pathotroph-Saprotroph-Symbiotroph$"),
+      "Pathotroph-Saprotroph-Symbiotroph",
+      trophicMode
+    )
+  )
 
 ### for guilds
 plot_list <- fung_all_trophicsSTAT %>%
@@ -1126,8 +1335,64 @@ plot_list <- fung_all_trophicsSTAT %>%
       theme(legend.position = "none", axis.title.x = element_blank())
   })
 
-# Access plots using plot_list[[1]], plot_list[[2]], etc.
+fung_all_trophicsSTAT_clean <- fung_all_trophicsSTAT %>%
+  mutate(
+    trophicMode = str_trim(trophicMode),
+    trophicMode = str_squish(trophicMode),
+    trophicMode = str_replace_all(trophicMode, "–|—", "-"),
+    trophicMode = str_replace_all(trophicMode, "[\r\n\t]", ""),
+    trophicMode = case_when(
+      str_detect(trophicMode, "Pathotroph.*Saprotroph.*Symbiotroph") ~
+        "Pathotroph-Saprotroph-Symbiotroph",
+      TRUE ~ trophicMode
+    ))
+  
 
+letter_pos <- fung_all_trophicsSTAT_clean %>%
+  group_by(trophicMode, comb) %>%
+  summarise(y_pos = mean(Abundance, na.rm = TRUE) + 
+              sd(Abundance, na.rm = TRUE) / sqrt(n()) * 1.5,
+            .groups = "drop") %>%
+  mutate(
+    plot1 = recode(
+      as.character(comb),
+      "sludge_0" = "S0",
+      "sludge_13" = "S13",
+      "vermicompost_13" = "V13"
+    )
+  ) %>%
+  left_join(trophic_letters, by = c("trophicMode", "plot1"))
+
+trophmodes <- ggplot(fung_all_trophicsSTAT_clean,
+       aes(x = comb, y = Abundance, color = comb, fill = comb)) +
+  stat_summary(fun = mean, geom = "bar",
+               position = position_dodge2(width = 0.9, preserve = "single")) + 
+  stat_summary(fun.data = mean_se, geom = "errorbar",
+               width = 0.2,
+               position = position_dodge(width = 0.9)) +
+  facet_wrap(~ trophicMode, scales = "free_y") +
+  ylab("Observed fungal richness") +
+  guides(x = legendry::guide_axis_nested()) +
+  theme_bw() +
+  theme(legend.position = "none", axis.title.x = element_blank())
+
+ggsave(
+  "Figure8_Trophic_Modes.tiff",
+  plot = trophmodes,
+  width = 12,
+  height = 8,
+  units = "in",
+  dpi = 600,
+  compression = "lzw"
+)
+
+# Access plots using plot_list[[1]], plot_list[[2]], etc.
+ plot_list[[65]]
+ plot_list[[55]]
+ plot_list[[44]]
+ plot_list[[4]]
+ plot_list[[5]]
+ plot_list[[3]]
 
 #########################################################################
 #########################################################################
@@ -1152,7 +1417,7 @@ tmp$sample_table <- tmp$sample_table %>%
            remove = FALSE)
 tmp$sample_table$type<-gsub("Vermicompost","vermicompost",tmp$sample_table$type)		   
 tmp$sample_table$type<-factor(tmp$sample_table$type,levels=c("sewage_sludge","vermicompost"))
-tmp$sample_table$age<-factor(tmp$sample_table$age,levels=c(0,3,13))
+tmp$sample_table$age<-factor(tmp$sample_table$age,levels=c(0,13))
 bacPHYL <- trans_abund$new(dataset = tmp, taxrank = "Phylum", ntaxa = taxabar)
 top20_bacteriaPHYLUM<-bacPHYL$plot_bar(others_color = "grey70", facet = c("type","age"), xtext_keep = FALSE, strip_text=14,legend_text_italic = TRUE)+
 theme(legend.text=element_text(size=13),legend.title=element_text(size=14))+guides(fill = guide_legend(ncol = 1))
@@ -1227,23 +1492,17 @@ gm_mean = function(x, na.rm=TRUE){
 sample_data(a)$sample_type<-gsub("sewage_sludge","sludge",sample_data(a)$sample_type)
 sample_data(a)$sample_type<-gsub("Vermicompost","vermicompost",sample_data(a)$sample_type)
 sample_data(a)$comb<-paste0(sample_data(a)$sample_type,sample_data(a)$time)
+sample_data(a)$comb<-factor(sample_data(a)$comb,
+                           levels=c("sludge0","sludge13","vermicompost13"))
+
+if(anyNA(sample_data(a)$comb)){
+  stop("Unexpected values in comb. Check sample_type and time after removing V3.")
+}
 
 reactoresDES_X<-phyloseq_to_deseq2(a,~comb)
 geoMeans_reactoresDES_X<-apply(counts(reactoresDES_X), 1, gm_mean)
 reactoresDES_X = estimateSizeFactors(reactoresDES_X,type = "poscount", geoMeans = geoMeans_reactoresDES_X)
 reactoresDES_X<-DESeq(reactoresDES_X, test="Wald", fitType="parametric",parallel=F) ### en linux parallel=T
-
-###  Fresh sewage sludge vs 3 months vermicompost
-ini_vs_ver3mon<-results(reactoresDES_X,cooksCutoff = FALSE, contrast=c("comb","vermicompost3","sludge0")) ### positive logfold change indicate increase in vermicompost 3 months over initial sewage sludge
-ini_vs_ver3mon<-data.frame(as(ini_vs_ver3mon, "data.frame"), as(tax_table(a)[rownames(ini_vs_ver3mon), ], "matrix"))
-ini_vs_ver3mon$term<-rep("Fresh sewage sludge vs 3 months vermicompost",length(rownames(ini_vs_ver3mon)))
-ini_vs_ver3mon$ASV<-row.names(ini_vs_ver3mon)
-
-###  3 months vermicomposte vs 13 months vermicompost
-ver3mon_vs_ver13mon<-results(reactoresDES_X,cooksCutoff = FALSE, contrast=c("comb","vermicompost3","vermicompost13")) ### positive logfold change indicate increase in vermicompost 3 months over vermicompost 13
-ver3mon_vs_ver13mon<-data.frame(as(ver3mon_vs_ver13mon, "data.frame"), as(tax_table(a)[rownames(ver3mon_vs_ver13mon), ], "matrix"))
-ver3mon_vs_ver13mon$term<-rep("3 months vermicompost vs 13 months vermicompost",length(rownames(ver3mon_vs_ver13mon)))
-ver3mon_vs_ver13mon$ASV<-row.names(ver3mon_vs_ver13mon)
 
 ###  13 months vermicomposte vs 13 months sewage sluge
 ver13mon_vs_sludge13mon<-results(reactoresDES_X,cooksCutoff = FALSE, contrast=c("comb","vermicompost13","sludge13")) ### positive logfold change indicate increase in vermicompost 13 months over sewage sludge 13
@@ -1264,7 +1523,7 @@ ini_vs_slud13mon$term<-rep("Fresh sewage sludge vs 13 months sewage sludge",leng
 ini_vs_slud13mon$ASV<-row.names(ini_vs_slud13mon)
 
 
-lrt_ASV<-data.frame(rbind(ini_vs_ver3mon,ver3mon_vs_ver13mon,ver13mon_vs_sludge13mon,
+lrt_ASV<-data.frame(rbind(ver13mon_vs_sludge13mon,
 ini_vs_ver13mon,ini_vs_slud13mon))
 #### results_table
 lrt_ASV$padjustOK<-p.adjust(lrt_ASV$pvalue,method="BH")
