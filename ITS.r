@@ -6,7 +6,6 @@
 #### adjust it to your dataset, i.e. metadata
 #### custom functions usually are at the end of the file
 
-
 ################################################
 ################################################
 ##########  data processing R  #################
@@ -846,6 +845,23 @@ xlab(paste("PCoA 1 (",round(100*jacc_fung$values$Relative_eig[1],digits=2),"%)")
 scale_shape_manual(values=c(21,22))+ ggtitle("PCoA Jaccard fungi")+
 theme(panel.grid.major=element_blank(),panel.grid.minor=element_blank()),ncol=2)+
 plot_annotation(tag_levels = 'A', tag_suffix = ')')
+
+
+### dispersion checks
+
+d_bray <- phyloseq::distance(filt_VST, method = "bray")
+bd_bray <- vegan::betadisper(d_bray,sample_data(filt_VST)$comb)
+anova(bd_bray)
+TukeyHSD(bd_bray)
+vegan::permutest(bd_bray, permutations = 999)
+
+d_jac <- phyloseq::distance(filt_VST, method = "jaccard", binary= TRUE)
+bd_jac <- vegan::betadisper(d_jac,sample_data(filt_VST)$comb)
+anova(bd_jac)
+TukeyHSD(bd_jac)
+
+vegan::permutest(bd_jac, permutations = 999)
+
 
 #adonis tests
 
